@@ -3,10 +3,10 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 [project]
 name = "cropguide-specialists"
-version = "0.2.0"
+version = "0.3.0"
 description = "Router + per-crop leaf-disease specialists (experimental, honest field numbers)"
 requires-python = ">=3.10"
-dependencies = ["numpy", "Pillow", "ai-edge-litert"]
+dependencies = ["numpy", "Pillow", "ai-edge-litert", "onnxruntime"]
 [tool.setuptools]
 packages = ["cropguide_specialists"]
 [tool.setuptools.package-data]

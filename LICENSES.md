@@ -25,13 +25,23 @@ attributions above.
   CC BY-SA 3.0 with attribution to Hughes & Salathé (PlantVillage),
   Singh et al. (PlantDoc) and the TOM2024 authors.
 
-- **Tomato clean heads** (`models/tomato_clean_heads.npz`, phase9): six MLP
+- **Tomato clean heads** (`models/tomato_clean_heads.npz`, phase13): six MLP
   heads (3 seeds trained with TOM2024 down-weighted, 3 seeds without TOM2024)
   on OCDF GAP embeddings (CC BY 4.0 backbone, DOI above), trained by us on
   PlantVillage tomato (CC BY-SA 3.0, share-alike caution), PlantDoc train
-  split (CC BY 4.0), TOM2024 train split (CC BY 4.0, down-weighted heads only)
-  and PlantDiseaseSet-Tomato 64 images (CC BY 4.0, Zenodo 24792732). Treat
-  the head weights as CC BY-SA 3.0 with attribution as above.
+  split (CC BY 4.0), TOM2024 train split (CC BY 4.0, down-weighted heads only),
+  PlantDiseaseSet-Tomato 64 images (CC BY 4.0, Zenodo 24792732) and the
+  deduped Pakistan tomato raw train split (297 images, CC BY 4.0,
+  DOI 10.17632/3mbnb82mxd.2; PlantDoc-copy contamination excluded, see
+  README). Treat the head weights as CC BY-SA 3.0 with attribution as above.
+- **Tomato MobileNet heads + backbone** (`models/tomato_mnv_heads.npz`,
+  `models/mobilenetv2_a035_128.onnx`, phase13): three MLP heads on
+  MobileNetV2 alpha=0.35 ImageNet GAP embeddings (Keras applications weights,
+  Apache-2.0), leaf-crop view, trained by us on PlantVillage tomato
+  (CC BY-SA 3.0, share-alike caution), domain-augmented PlantVillage,
+  PlantDoc train split, TOM2024 train split, PlantDiseaseSet-Tomato 64
+  images and the deduped Pakistan raw train split (all CC BY 4.0 except
+  PlantVillage). Treat head weights as CC BY-SA 3.0 with attribution.
 
 - **Apple/Grape/Pepper heads** (`models/apple_head.npz`, `models/grape_head.npz`,
   `models/pepper_head.npz`, phase10): logistic regression on OCDF GAP embeddings
@@ -44,6 +54,10 @@ attributions above.
   ESCA-dataset, PlantDoc and Grape Disease samples (all CC BY 4.0 per its
   record); 20 of its 555 images are exact copies of PlantDoc images
   (sha256-verified phase10) and were excluded from deduped evaluation (n=535).
-- **Pakistan / Rachin tomato datasets** (10.17632/3mbnb82mxd.2,
-  10.17632/jttrv2w27r.2): CC BY 4.0 per Mendeley public API (verified
-  2026-12-28); not downloaded (file host blocked from build VM), not used.
+- **Pakistan tomato dataset** (10.17632/3mbnb82mxd.2): CC BY 4.0 per Mendeley
+  public API and the archive's own License.txt (verified 2026-12-29).
+  Downloaded by the project owner; only the deduped clean raw subset
+  (497 of 830 raw images; 254 exact PlantDoc copies excluded) was used,
+  train split for the phase13 tomato heads, held-out splits for evaluation.
+  Not redistributed here. **Rachin** (10.17632/jttrv2w27r.2): CC BY 4.0,
+  not downloaded, not used.

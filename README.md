@@ -5,14 +5,17 @@ in the UI; a router model confirms it and asks the user when its crop confidence
 is below 70%. Uncovered crops are refused (`not_covered`), never guessed.
 This is a screening probability list, NOT a definitive diagnosis.
 
-## Measured field accuracy (2026-12-28, untouched splits unless stated)
+## Measured field accuracy (2026-12-29 phase13, untouched splits unless stated)
 
 | Crop | Specialist | Clean field test | Accuracy | Top-3 |
 |---|---|---|---|---|
 | Maize | OCDF EfficientNet-B0 TFLite (CC BY 4.0) | TOM2024 maize, n=812 | 76.1% | 95.4% |
 | Potato | Shaq2 ChashiBhAI TFLite fp16 (MIT) | PlantDoc potato, n=110 | 62.7% | 100% (3 classes) |
-| Tomato (clean, default) | OCDF GAP + 6-head ensemble (phase9) | PlantDoc tomato test, n=375 | 45.9% EXPERIMENTAL | 71.7% |
-| Tomato (clean, default) | same | TOM2024 held-out test, n=234 (3 classes) | 86.3% | 97.0% |
+| Tomato (clean, default) | Diverse ensemble 0.6 OCDF 6-head + 0.4 MobileNetV2-crop 3-head (phase13) | PlantDoc tomato test, n=375 | 47.5% EXPERIMENTAL | 74.7% |
+| Tomato (clean, default) | same | TOM2024 held-out test, n=234 (3 classes) | 91.9% | 98.7% |
+| Tomato (clean, default) | same | Pakistan clean raw held-out test split, n=101 (same source as train split) | 77.2% | 95.0% |
+| Tomato (previous phase9 ensemble) | OCDF GAP + 6 heads, NO Pakistan training | Pakistan clean raw ALL, n=497, unseen source | 31.0% | 62.4% |
+| Tomato (phase12 diverse, NO Pakistan training) | 0.7 OCDF + 0.3 MobileNetV2-crop | Pakistan clean raw ALL, n=497, unseen source | 38.0% | 67.6% |
 | Tomato (same_source) | Varshaveda GAP + logistic head (phase8) | TOM2024 held-out test, n=234 (3 classes) | 94.9% EXPERIMENTAL | 99.6% |
 | Apple (phase10) | OCDF GAP + logistic head, PlantVillage-only training | PlantDoc apple ALL, n=273, unseen source | 45.1% EXPERIMENTAL | 85.0% |
 | Grape (phase10) | OCDF GAP + logistic head, PlantVillage-only training | PlantDoc grape ALL, n=133, unseen source | 45.1% EXPERIMENTAL | 85.0% |
@@ -24,9 +27,13 @@ Router (Varshaveda) on clean TOM2024: crop accuracy 87.0%, asks the user in
 
 ## Calibration and abstention (phase10)
 
-- Tomato clean: temperature 0.85 fitted on PlantDoc tomato validation only
-  (n=74). PlantDoc test ECE 0.104 -> 0.062; abstaining below 50% top probability
-  answers 23.5% of PlantDoc test at 67.1% accuracy (n=88 answered / 375).
+- Tomato clean (phase13 diverse): temperature 0.44 fitted on field validation
+  only (PlantDoc+TOM2024+Pakistan val, n=402). ECE raw -> calibrated:
+  PlantDoc test 0.131 -> 0.137 (n=375, no gain there), TOM2024 test
+  0.429 -> 0.092 (n=234), Pakistan test split 0.295 -> 0.105 (n=101).
+  Abstaining below 50% calibrated top probability answers 62.4% of PlantDoc
+  test at 57.3% accuracy, 95.7% of TOM2024 at 93.8%, 90.1% of Pakistan test
+  split at 84.6%.
 - Apple/grape/pepper heads: temperature fitted on PlantDoc train+val splits only
   (apple T=7.2, n=137; grape T=4.9, n=67; pepper T=8.1, n=66). On the untouched
   PlantDoc test splits ECE fell apple 0.406->0.016 (n=136), grape 0.453->0.120
@@ -49,11 +56,19 @@ Router (Varshaveda) on clean TOM2024: crop accuracy 87.0%, asks the user in
   on PlantDoc grape gave 54.1% overall but only 18.8% on black_rot (n=64).
   Same-source numbers (e.g. apple 73.5% on PlantDoc test split after training
   on PlantDoc train+val, n=136) are NOT evidence for a new farm.
-- Tomato 45.9% carries documented selection bias (ensemble chosen after seeing
-  phase8/9 tests) and still needs a fresh source for confirmation. The Pakistan
-  (10.17632/3mbnb82mxd.2) and Rachin (10.17632/jttrv2w27r.2) CC BY 4.0 field
-  datasets could not be downloaded from the build VM (Mendeley file host:
-  HTTP 403 Cloudflare challenge, verified 2026-12-28); no confirmation yet.
+- Tomato selection bias is now measured, not hypothetical: the phase9 ensemble
+  (45.9% PlantDoc) scored only 31.0% on the clean Pakistan raw set (n=497,
+  unseen source, 95% CI 26.8-35.2). The phase12 diverse ensemble scored 38.0%
+  there (CI 33.8-42.3), which is why phase13 ships the diverse design retrained
+  with Pakistan's train split. Its Pakistan test-split number (77.2%, n=101)
+  is same-source and NOT evidence for a new farm; no Tunisian validation yet.
+- Pakistan dataset (10.17632/3mbnb82mxd.2, CC BY 4.0) audit (phase13): the zip
+  holds 830 raw + 7,200 augmented images. Of the raw, 254 are exact copies of
+  PlantDoc images (141 from the PlantDoc TEST split), 31 more are dHash
+  near-duplicates of PlantDoc, 42 internal exact duplicates and 6 multi-class
+  hash conflicts. Only the remaining 497 clean raw images were used; the
+  augmented set (derived copies, splits leak by construction) was not used.
+  Rachin (10.17632/jttrv2w27r.2) still not downloaded.
 - Varshaveda was trained on PlantDoc: its PlantDoc numbers are contaminated and
   not claimed. OCDF maize drops to 36.2% on PlantDoc maize (streak confusion);
   its clean number is TOM2024. No Tunisian field validation exists yet.
@@ -62,9 +77,9 @@ Router (Varshaveda) on clean TOM2024: crop accuracy 87.0%, asks the user in
 
 ## Speed and size (measured 2026-12-28, this CPU, median of 30 warm calls)
 
-Package 35.0MB. With interpreter caching (phase10), warm `predict()` median:
-maize 23ms, pepper 39ms, grape 51ms, tomato clean 68ms, apple 490ms
-(large source image in the smoke test). First call loads models (~1-3s).
+Package 38MB (phase13 added MobileNetV2 ONNX 2.0MB + 3 heads). Phase10 warm
+`predict()` median: maize 23ms, pepper 39ms, grape 51ms, tomato clean 68ms
+(pre-phase13 single backbone), apple 490ms. First call loads models (~1-3s).
 
 ## Usage
 
@@ -79,7 +94,7 @@ predict("leaf.jpg", user_crop="Tomato", tomato_mode="same_source")
 CLI: `python -m cropguide_specialists.predict leaf.jpg --crop Potato`
 Tests: `python tests/test_predict.py` (6 unit tests, model calls stubbed).
 
-Requirements: numpy, Pillow, ai-edge-litert (see requirements.txt).
+Requirements: numpy, Pillow, ai-edge-litert, onnxruntime (see requirements.txt).
 
 ## Licences and attribution
 
