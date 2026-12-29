@@ -3,10 +3,14 @@
 Honest scope (measured 2026-12-28, see README):
 - maize: OCDF specialist, 76.1% on clean TOM2024 field maize (n=812)
 - potato: Shaq2 specialist, 62.7% on PlantDoc field potato (n=110)
-- tomato clean mode (default, phase9): OCDF GAP + 6-head ensemble (3 seeds x
-  TOM-downweighted + 3 seeds x no-TOM), backbone never trained on tomato/
-  PlantDoc/TOM2024. PlantDoc tomato test 45.9% (n=375), TOM2024 held-out
-  test 86.3% (n=234). EXPERIMENTAL screening list.
+- tomato clean mode (default, phase13): diverse ensemble 0.6 x (OCDF GAP +
+  6 heads) + 0.4 x (MobileNetV2 leaf-crop GAP + 3 heads), trained with the
+  deduped Pakistan raw train split added (phase13). PlantDoc tomato test
+  47.5% (n=375), TOM2024 held-out test 91.9% (n=234), Pakistan held-out
+  test split 77.2% (n=101, same source as its train split). The previous
+  phase9 ensemble scored only 31.0% on the full clean Pakistan raw set
+  (n=497, unseen source) — cross-source transfer stays weak.
+  EXPERIMENTAL screening list.
 - tomato same_source mode (phase8): Varshaveda GAP + logistic head, 94.9% on
   held-out TOM2024 split (n=234, 3 classes, same source); PlantDoc number
   contaminated via backbone, not claimed.
@@ -45,7 +49,7 @@ COVERED = {"Corn_(maize)": "field-measured", "Potato": "field-measured", "Tomato
 # per-crop abstention thresholds: 0.50 safety floor (phase7); pepper is binary
 # (max prob >= 0.50 by construction) so it uses a 0.55 margin.
 ABSTAIN_BY_CROP = {"Pepper,_bell": 0.55}
-TOMATO_TEMPERATURE = 0.85  # fitted on PlantDoc tomato val split only (n=74, phase10)
+TOMATO_TEMPERATURE = 0.44  # fitted on field validation only (PlantDoc+TOM+Pakistan val, n=402, phase13)
 _HEAD_FILES = {"Apple": "apple_head.npz", "Grape": "grape_head.npz", "Pepper,_bell": "pepper_head.npz"}
 
 def _norm(s):
@@ -114,20 +118,82 @@ def router_crop_probs(image_path):
     total = sum(cp.values()) or 1.0
     return {k: v / total for k, v in cp.items()}, (p38, gap)
 
-def _tomato_clean(image_path):
-    """OCDF GAP (tensor 652, pad-to-square, raw 0-255) + 6 fp16 MLP heads."""
-    x = _img(image_path, 224, pad=True)
-    _, gap = _run_tflite(MODELS / "ocdf_maize.tflite", x, gap_index=652)
-    h = np.load(MODELS / "tomato_clean_heads.npz")
-    ps = []
-    for i in range(6):
+def _mlp_heads(heads_file, gap):
+    h = np.load(heads_file); ps = []; i = 0
+    while f"h{i}_W1" in h:
         mu, sd = h[f"h{i}_mu"].astype(np.float32), h[f"h{i}_sd"].astype(np.float32)
         z = ((gap - mu) / sd) @ h[f"h{i}_W1"].astype(np.float32) + h[f"h{i}_b1"].astype(np.float32)
         z = np.maximum(z, 0) @ h[f"h{i}_W2"].astype(np.float32) + h[f"h{i}_b2"].astype(np.float32)
-        z = z - z.max(); e = np.exp(z); ps.append(e / e.sum())
-    q = np.mean(ps, axis=0)
+        z = z - z.max(); e = np.exp(z); ps.append(e / e.sum()); i += 1
+    return list(h["classes"]), np.mean(ps, axis=0)
+
+def _leaf_crop_box(im):
+    """Phase5 vegetation-mask crop (Excess Green + saturation, largest
+    connected component, 5-95 percentile bbox + 10% margin), pure numpy
+    union-find labelling. Returns box or None (fallback: full image)."""
+    w, h = im.size
+    small = im.resize((max(1, int(w * 256 / max(w, h))), max(1, int(h * 256 / max(w, h)))),
+                      Image.BILINEAR) if max(w, h) > 256 else im
+    a = np.asarray(small).astype(np.float32)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    exg = 2 * g - r - b
+    mx, mn = a.max(2), a.min(2)
+    sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1), 0)
+    mask = (exg > 18) & (sat > 0.12)
+    frac = float(mask.mean())
+    if frac < 0.02 or frac > 0.92: return None
+    sh, sw = mask.shape
+    parent = np.arange(sh * sw)
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]; x = parent[x]
+        return x
+    ys, xs = np.where(mask)
+    idx = ys * sw + xs
+    pos = {int(v): i for i, v in enumerate(idx)}
+    for v, yy, xx in zip(idx, ys, xs):
+        for nb in (v + 1 if xx + 1 < sw else -1, v + sw if yy + 1 < sh else -1):
+            if nb >= 0 and int(nb) in pos:
+                ra, rb = find(int(v)), find(int(nb))
+                if ra != rb: parent[ra] = rb
+    roots = np.array([find(int(v)) for v in idx])
+    vals, counts = np.unique(roots, return_counts=True)
+    comp = roots == vals[int(np.argmax(counts))]
+    cy, cx = ys[comp], xs[comp]
+    x0, x1 = np.percentile(cx, [5, 95]) / sw; y0, y1 = np.percentile(cy, [5, 95]) / sh
+    mxm, mym = 0.10 * (x1 - x0), 0.10 * (y1 - y0)
+    x0, x1 = max(0, x0 - mxm), min(1, x1 + mxm); y0, y1 = max(0, y0 - mym), min(1, y1 + mym)
+    if (x1 - x0) * (y1 - y0) > 0.95: return None
+    box = (int(x0 * w), int(y0 * h), int(x1 * w), int(y1 * h))
+    if box[2] - box[0] < 16 or box[3] - box[1] < 16: return None
+    return box
+
+_ONNX_SESSION = None
+def _mnv_gap(image_path):
+    """MobileNetV2 alpha=0.35 ImageNet GAP (ONNX, 128px, leaf crop, /127.5-1)."""
+    global _ONNX_SESSION
+    if _ONNX_SESSION is None:
+        import onnxruntime as ort
+        _ONNX_SESSION = ort.InferenceSession(
+            str(MODELS / "mobilenetv2_a035_128.onnx"), providers=["CPUExecutionProvider"])
+    im = Image.open(image_path).convert("RGB")
+    box = _leaf_crop_box(im)
+    if box is not None: im = im.crop(box)
+    im = im.resize((128, 128), Image.BILINEAR)
+    x = (np.asarray(im, dtype=np.float32)[None] / 127.5 - 1.0)
+    name = _ONNX_SESSION.get_inputs()[0].name
+    return _ONNX_SESSION.run(None, {name: x})[0][0].astype(np.float64)
+
+def _tomato_clean(image_path):
+    """Phase13 diverse ensemble: 0.6 x OCDF GAP 6 heads + 0.4 x MobileNetV2
+    leaf-crop GAP 3 heads (weight chosen on field validation only)."""
+    x = _img(image_path, 224, pad=True)
+    _, gap = _run_tflite(MODELS / "ocdf_maize.tflite", x, gap_index=652)
+    classes, q_ocdf = _mlp_heads(MODELS / "tomato_clean_heads.npz", gap)
+    _, q_mnv = _mlp_heads(MODELS / "tomato_mnv_heads.npz", _mnv_gap(image_path))
+    q = 0.6 * q_ocdf + 0.4 * q_mnv
     q = np.exp(np.log(np.clip(q, 1e-12, 1)) / TOMATO_TEMPERATURE); q /= q.sum()
-    return list(h["classes"]), q
+    return classes, q
 
 def _ocdf_head(image_path, crop):
     """OCDF GAP + phase10 logistic head (PlantVillage-trained) + temperature."""
