@@ -1,0 +1,69 @@
+apple apple scab
+apple black rot
+apple cedar apple rust
+apple healthy
+blueberry healthy
+cherry healthy
+cherry powdery mildew
+chilli anthracnose
+chilli cercospora leaf spot
+chilli healthy
+chilli leaf curl
+chilli mites and thrips
+chilli nutritional deficiency
+chilli powdery mildew
+corn cercospora leaf spot gray leaf spot
+corn common rust
+corn healthy
+corn northern leaf blight
+cotton alternaria leaf spot
+cotton bacterial blight
+cotton cercospora leaf spot
+cotton curl virus
+cotton grey mildew
+cotton healthy
+cotton herbicide damage
+cotton leaf hopper jassids
+cotton leaf reddening
+cotton leaf variegation
+grape black rot
+grape esca black measles
+grape healthy
+grape leaf blight isariopsis leaf spot
+groundnut alternaria leaf spot
+groundnut early leaf spot
+groundnut healthy
+groundnut late leaf spot
+groundnut nutrition deficiency
+groundnut rosette
+groundnut rust
+orange haunglongbing citrus greening
+paddy bacterial leaf blight
+paddy brown spot
+paddy healthy
+paddy leaf blast
+paddy leaf scald
+paddy narrow brown spot
+peach bacterial spot
+peach healthy
+pepper bell bacterial spot
+pepper bell healthy
+potato early blight
+potato healthy
+potato late blight
+raspberry healthy
+soybean healthy
+squash powdery mildew
+strawberry healthy
+strawberry leaf scorch
+tomato bacterial spot
+tomato early blight
+tomato healthy
+tomato late blight
+tomato leaf mold
+tomato septoria leaf spot
+tomato spider mites two spotted spider mite
+tomato target spot
+tomato tomato mosaic virus
+tomato tomato yellow leaf curl virus
+unknown non leaf
